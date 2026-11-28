@@ -629,6 +629,10 @@ void elv_drain_elevator(struct request_queue *q)
 
 	lockdep_assert_held(q->queue_lock);
 
+	/* blk-mq schedulers have no legacy elevator_dispatch_fn. */
+	if (q->elevator->uses_mq)
+		return;
+
 	while (q->elevator->type->ops.elevator_dispatch_fn(q, 1))
 		;
 	if (q->nr_sorted && printed++ < 10) {
