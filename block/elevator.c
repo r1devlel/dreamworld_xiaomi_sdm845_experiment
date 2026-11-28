@@ -708,7 +708,8 @@ void __elv_add_request(struct request_queue *q, struct request *rq, int where)
 		 * rq cannot be accessed after calling
 		 * elevator_add_req_fn.
 		 */
-		q->elevator->type->ops.elevator_add_req_fn(q, rq);
+		if (!q->elevator->uses_mq)
+			q->elevator->type->ops.elevator_add_req_fn(q, rq);
 		break;
 
 	case ELEVATOR_INSERT_FLUSH:
@@ -969,6 +970,13 @@ static int elevator_switch(struct request_queue *q, struct elevator_type *new_e)
 	struct elevator_queue *old = q->elevator;
 	bool registered = old->registered;
 	int err;
+
+	/* blk-mq schedulers cannot be used on legacy (non-mq) queues. */
+	if (new_e->uses_mq && !q->mq_ops) {
+		printk(KERN_ERR "%s: %s requires a blk-mq queue\n",
+		       __func__, new_e->elevator_name);
+		return -EINVAL;
+	}
 
 	/*
 	 * Turn on BYPASS and drain all requests w/ elevator private data.
