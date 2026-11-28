@@ -126,8 +126,12 @@ static struct kyber_queue_data *kyber_queue_data_alloc(struct request_queue *q)
 	 * the queue depth of a single hardware queue. If the hardware doesn't
 	 * have many tags, still provide a reasonable number.
 	 */
-	max_tokens = max_t(unsigned int, q->tag_set->queue_depth,
-			   KYBER_MIN_DEPTH);
+	max_tokens = KYBER_MIN_DEPTH;
+	if (q->tag_set)
+		max_tokens = max_t(unsigned int, q->tag_set->queue_depth,
+				   max_tokens);
+	else if (q->nr_requests)
+		max_tokens = max_t(unsigned int, q->nr_requests, max_tokens);
 	for (i = 0; i < KYBER_NUM_DOMAINS; i++) {
 		WARN_ON(!kyber_depth[i]);
 		WARN_ON(!kyber_batch_size[i]);
