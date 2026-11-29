@@ -3072,20 +3072,12 @@ static int tracing_bpf_link_attach(const union bpf_attr *attr, struct bpf_prog *
 {
 	if (attr->link_create.attach_type != prog->expected_attach_type)
 		return -EINVAL;
-
-	if (prog->expected_attach_type == BPF_TRACE_ITER)
-		return bpf_iter_link_attach(attr, prog);
-	else if (prog->type == BPF_PROG_TYPE_EXT)
-		return bpf_tracing_prog_attach(prog,
-					       attr->link_create.target_fd,
-					       attr->link_create.target_btf_id);
-	return -EINVAL;
+	return bpf_iter_link_attach(attr, prog);
 }
 
 #define BPF_LINK_CREATE_LAST_FIELD link_create.iter_info_len
 static int link_create(union bpf_attr *attr)
 {
-	enum bpf_prog_type ptype;
 	struct bpf_prog *prog;
 	int ret;
 
@@ -3096,51 +3088,14 @@ static int link_create(union bpf_attr *attr)
 	if (IS_ERR(prog))
 		return PTR_ERR(prog);
 
-	ret = bpf_prog_attach_check_attach_type(prog,
-						attr->link_create.attach_type);
-	if (ret)
-		goto out;
-
-	if (prog->type == BPF_PROG_TYPE_EXT) {
+	if (prog->type != BPF_PROG_TYPE_TRACING ||
+	    prog->expected_attach_type != BPF_TRACE_ITER ||
+	    attr->link_create.attach_type != BPF_TRACE_ITER)
+		ret = -EOPNOTSUPP;
+	else
 		ret = tracing_bpf_link_attach(attr, prog);
-		goto out;
-	}
 
-	ptype = attach_type_to_prog_type(attr->link_create.attach_type);
-	if (ptype == BPF_PROG_TYPE_UNSPEC || ptype != prog->type) {
-		ret = -EINVAL;
-		goto out;
-	}
-
-	switch (ptype) {
-	case BPF_PROG_TYPE_CGROUP_SKB:
-	case BPF_PROG_TYPE_CGROUP_SOCK:
-	case BPF_PROG_TYPE_CGROUP_SOCK_ADDR:
-	case BPF_PROG_TYPE_SOCK_OPS:
-	case BPF_PROG_TYPE_CGROUP_DEVICE:
-	case BPF_PROG_TYPE_CGROUP_SYSCTL:
-	case BPF_PROG_TYPE_CGROUP_SOCKOPT:
-		ret = cgroup_bpf_link_attach(attr, prog);
-		break;
-	case BPF_PROG_TYPE_TRACING:
-		ret = tracing_bpf_link_attach(attr, prog);
-		break;
-	case BPF_PROG_TYPE_FLOW_DISSECTOR:
-	case BPF_PROG_TYPE_SK_LOOKUP:
-		ret = netns_bpf_link_create(attr, prog);
-		break;
-#ifdef CONFIG_NET
-	case BPF_PROG_TYPE_XDP:
-		ret = bpf_xdp_link_attach(attr, prog);
-		break;
-#endif
-	default:
-		ret = -EINVAL;
-	}
-
-out:
-	if (ret < 0)
-		bpf_prog_put(prog);
+	bpf_prog_put(prog);
 	return ret;
 }
 
@@ -3222,7 +3177,10 @@ static int link_detach(union bpf_attr *attr)
 
 static struct bpf_link *bpf_link_inc_not_zero(struct bpf_link *link)
 {
-	return atomic64_fetch_add_unless(&link->refcnt, 1, 0) ? link : ERR_PTR(-ENOENT);
+	if (!atomic64_read(&link->refcnt))
+		return ERR_PTR(-ENOENT);
+	atomic64_inc(&link->refcnt);
+	return link;
 }
 
 struct bpf_link *bpf_link_by_id(u32 id)
@@ -3271,6 +3229,28 @@ static int bpf_link_get_fd_by_id(const union bpf_attr *attr)
 	return fd;
 }
 
+
+#define BPF_ITER_CREATE_LAST_FIELD iter_create.flags
+
+static int bpf_iter_create(union bpf_attr *attr)
+{
+	struct bpf_link *link;
+	int err;
+
+	if (CHECK_ATTR(BPF_ITER_CREATE))
+		return -EINVAL;
+
+	if (attr->iter_create.flags)
+		return -EINVAL;
+
+	link = bpf_link_get_from_fd(attr->iter_create.link_fd);
+	if (IS_ERR(link))
+		return PTR_ERR(link);
+
+	err = bpf_iter_new_fd(link);
+	bpf_link_put(link);
+	return err;
+}
 
 static int bpf_enable_runtime_stats(void)
 {

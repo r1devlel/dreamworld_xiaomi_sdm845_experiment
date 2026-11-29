@@ -580,6 +580,11 @@ union bpf_attr {
 		__u32		type;
 		__u32		pad;
 	} enable_stats;
+
+	struct { /* anonymous struct used by BPF_ITER_CREATE */
+		__u32		link_fd;
+		__u32		flags;
+	} iter_create;
 } __attribute__((aligned(8)));
 
 /* BPF helper function descriptions:
