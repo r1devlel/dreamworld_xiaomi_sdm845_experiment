@@ -2382,16 +2382,15 @@ static int bpf_link_release(struct inode *inode, struct file *filp)
 }
 
 #ifdef CONFIG_PROC_FS
-#define BPF_PROG_TYPE(_id, _name, prog_ctx_type, kern_ctx_type)
-#define BPF_MAP_TYPE(_id, _ops)
-#define BPF_LINK_TYPE(_id, _name) [_id] = #_name,
 static const char *bpf_link_type_strs[] = {
 	[BPF_LINK_TYPE_UNSPEC] = "<invalid>",
-#include <linux/bpf_types.h>
+	[BPF_LINK_TYPE_RAW_TRACEPOINT] = "raw_tracepoint",
+	[BPF_LINK_TYPE_TRACING] = "tracing",
+	[BPF_LINK_TYPE_CGROUP] = "cgroup",
+	[BPF_LINK_TYPE_ITER] = "iter",
+	[BPF_LINK_TYPE_NETNS] = "netns",
+	[BPF_LINK_TYPE_XDP] = "xdp",
 };
-#undef BPF_PROG_TYPE
-#undef BPF_MAP_TYPE
-#undef BPF_LINK_TYPE
 
 static void bpf_link_show_fdinfo(struct seq_file *m, struct file *filp)
 {
