@@ -1119,6 +1119,14 @@ static const struct bpf_func_proto bpf_seq_write_proto = {
 static const struct bpf_func_proto *
 tracing_prog_func_proto(enum bpf_func_id func_id, const struct bpf_prog *prog)
 {
+	const struct bpf_func_proto *fn;
+
+	if (prog->expected_attach_type == BPF_TRACE_ITER) {
+		fn = bpf_iter_get_func_proto(func_id, prog);
+		if (fn)
+			return fn;
+	}
+
 	switch (func_id) {
 	case BPF_FUNC_seq_printf:
 		return &bpf_seq_printf_proto;

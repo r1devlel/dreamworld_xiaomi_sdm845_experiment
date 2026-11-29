@@ -10020,6 +10020,24 @@ static int check_attach_btf_id(struct bpf_verifier_env *env)
 		prog->aux->attach_func_proto = t;
 		prog->aux->attach_btf_trace = true;
 		return 0;
+	case BPF_TRACE_ITER: {
+		const struct btf_type *proto;
+
+		if (!btf_type_is_func(t)) {
+			verbose(env, "attach_btf_id %u is not a function\n",
+				btf_id);
+			return -EINVAL;
+		}
+		proto = btf_type_by_id(btf_vmlinux, t->type);
+		if (!proto || !btf_type_is_func_proto(proto)) {
+			verbose(env, "attach_btf_id %u has no valid function prototype\n",
+				btf_id);
+			return -EINVAL;
+		}
+		prog->aux->attach_func_name = tname;
+		prog->aux->attach_func_proto = proto;
+		return bpf_iter_prog_supported(prog) ? 0 : -EINVAL;
+	}
 	case BPF_TRACE_FENTRY:
 	case BPF_TRACE_FEXIT: {
 		struct btf_func_model model;
