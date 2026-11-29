@@ -626,6 +626,18 @@ static inline void bpf_jit_set_header_magic(struct bpf_binary_header *hdr)
 }
 #endif
 
+/* 4.9 has no bpf_prog_run() helper; run iter programs pinned to one CPU. */
+static inline u32 bpf_prog_run_pin_on_cpu(const struct bpf_prog *prog,
+\t\t\t\t\t  const void *ctx)
+{
+\tu32 ret;
+
+\tpreempt_disable();
+\tret = prog->bpf_func(ctx, prog->insnsi);
+\tpreempt_enable();
+\treturn ret;
+}
+
 DECLARE_STATIC_KEY_FALSE(bpf_stats_enabled_key);
 
 #define BPF_PROG_RUN(prog, ctx)	({				\
