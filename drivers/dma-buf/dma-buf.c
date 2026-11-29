@@ -964,6 +964,39 @@ static inline void dma_buf_uninit_debugfs(void)
 }
 #endif
 
+struct dma_buf *dma_buf_iter_begin(void)
+{
+	struct dma_buf *ret = NULL, *dmabuf;
+
+	mutex_lock(&db_list.lock);
+	list_for_each_entry(dmabuf, &db_list.head, list_node) {
+		if (get_file_rcu(dmabuf->file)) {
+			ret = dmabuf;
+			break;
+		}
+	}
+	mutex_unlock(&db_list.lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(dma_buf_iter_begin);
+
+struct dma_buf *dma_buf_iter_next(struct dma_buf *dmabuf)
+{
+	struct dma_buf *ret = NULL;
+
+	mutex_lock(&db_list.lock);
+	dma_buf_put(dmabuf);
+	list_for_each_entry_continue(dmabuf, &db_list.head, list_node) {
+		if (get_file_rcu(dmabuf->file)) {
+			ret = dmabuf;
+			break;
+		}
+	}
+	mutex_unlock(&db_list.lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(dma_buf_iter_next);
+
 static int __init dma_buf_init(void)
 {
 	mutex_init(&db_list.lock);
