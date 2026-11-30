@@ -21,6 +21,7 @@
 #include <linux/bpf.h>
 #include <linux/filter.h>
 #include <linux/kallsyms.h>
+#include <linux/kernel.h>
 #include <linux/memory.h>
 #include <linux/printk.h>
 #include <linux/sizes.h>
@@ -30,6 +31,7 @@
 #include <asm/byteorder.h>
 #include <asm/cacheflush.h>
 #include <asm/debug-monitors.h>
+#include <asm/uaccess.h>
 
 #include "bpf_jit.h"
 
@@ -72,6 +74,8 @@ struct jit_ctx {
 	int *offset;
 	__le32 *image;
 	u32 stack_size;
+	struct exception_table_entry *extable;
+	u32 excnt;
 };
 
 struct bpf_plt {
@@ -739,7 +743,15 @@ emit_cond_jmp:
 	case BPF_LDX | BPF_MEM | BPF_H:
 	case BPF_LDX | BPF_MEM | BPF_B:
 	case BPF_LDX | BPF_MEM | BPF_DW:
+	case BPF_LDX | BPF_PROBE_MEM | BPF_W:
+	case BPF_LDX | BPF_PROBE_MEM | BPF_H:
+	case BPF_LDX | BPF_PROBE_MEM | BPF_B:
+	case BPF_LDX | BPF_PROBE_MEM | BPF_DW:
+	{
+		int load_idx;
+
 		emit_a64_mov_i(1, tmp, off, ctx);
+		load_idx = ctx->idx;
 		switch (BPF_SIZE(code)) {
 		case BPF_W:
 			emit(A64_LDR32(dst, src, tmp), ctx);
@@ -754,7 +766,37 @@ emit_cond_jmp:
 			emit(A64_LDR64(dst, src, tmp), ctx);
 			break;
 		}
+
+		if (BPF_MODE(code) == BPF_PROBE_MEM) {
+			struct exception_table_entry *ex;
+			int fixup_idx;
+
+			/*
+			 * Out-of-line fixup: the exception handler jumps to
+			 * the mov, which clears dst, and the following branch
+			 * rejoins the normal path just after the load.
+			 */
+			emit(A64_B(3), ctx);
+			fixup_idx = ctx->idx;
+			emit(A64_MOVZ(1, dst, 0, 0), ctx);
+			emit(A64_B(1), ctx);
+
+			if (!ctx->image)
+				break;
+
+			if (!ctx->extable ||
+			    ctx->excnt >= ctx->prog->aux->num_exentries) {
+				pr_err_once("bpf_jit: extable overflow\n");
+				return -EFAULT;
+			}
+			ex = &ctx->extable[ctx->excnt++];
+			ex->insn = (u8 *)&ctx->image[load_idx] -
+				   (u8 *)&ex->insn;
+			ex->fixup = (u8 *)&ctx->image[fixup_idx] -
+				    (u8 *)&ex->fixup;
+		}
 		break;
+	}
 
 	/* ST: *(size *)(dst + off) = imm */
 	case BPF_ST | BPF_MEM | BPF_W:
@@ -957,6 +999,7 @@ struct bpf_prog *bpf_int_jit_compile(struct bpf_prog *prog)
 	bool extra_pass = false;
 	struct jit_ctx ctx;
 	int image_size, prog_size;
+	u32 extable_size, extable_align, image_off;
 	u8 *image_ptr;
 
 	if (!prog->jit_requested)
@@ -1019,7 +1062,14 @@ struct bpf_prog *bpf_int_jit_compile(struct bpf_prog *prog)
 
 	/* Include the inline PLT literal, but exclude it from jited_len below. */
 	prog_size = sizeof(u32) * ctx.idx;
-	image_size = prog_size + PLT_TARGET_SIZE;
+	extable_size = prog->aux->num_exentries *
+		       sizeof(struct exception_table_entry);
+	extable_align = __alignof__(struct exception_table_entry);
+	if (extable_size)
+		image_off = ALIGN(prog_size + PLT_TARGET_SIZE, extable_align);
+	else
+		image_off = prog_size + PLT_TARGET_SIZE;
+	image_size = image_off + extable_size;
 	header = bpf_jit_binary_alloc(image_size, &image_ptr,
 				      sizeof(u32), jit_fill_hole);
 	if (header == NULL) {
@@ -1027,10 +1077,16 @@ struct bpf_prog *bpf_int_jit_compile(struct bpf_prog *prog)
 		goto out_off;
 	}
 
+	prog->aux->extable = extable_size ?
+		(struct exception_table_entry *)(image_ptr + image_off) :
+		NULL;
+
 	/* 2. Now, the actual pass. */
 
 	ctx.image = (__le32 *)image_ptr;
 skip_init_ctx:
+	ctx.extable = prog->aux->extable;
+	ctx.excnt = 0;
 	ctx.idx = 0;
 
 	build_prologue(&ctx);
