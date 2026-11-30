@@ -3,6 +3,7 @@
 #include <linux/bpf.h>
 #include <linux/dma-buf.h>
 #include <linux/kernel.h>
+#include <linux/btf_ids.h>
 #include <linux/seq_file.h>
 
 struct dmabuf_iter_priv {
@@ -132,9 +133,11 @@ static struct bpf_iter_reg bpf_dmabuf_reg_info = {
 };
 
 DEFINE_BPF_ITER_FUNC(dmabuf, struct bpf_iter_meta *meta, struct dma_buf *dmabuf)
+BTF_ID_LIST_SINGLE(bpf_dmabuf_btf_id, struct, dma_buf)
 
 static int __init dmabuf_iter_init(void)
 {
+	bpf_dmabuf_reg_info.ctx_arg_info[0].btf_id = bpf_dmabuf_btf_id[0];
 	return bpf_iter_reg_target(&bpf_dmabuf_reg_info);
 }
 
