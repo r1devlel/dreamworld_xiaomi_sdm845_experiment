@@ -3095,7 +3095,9 @@ static int link_create(union bpf_attr *attr)
 	else
 		ret = tracing_bpf_link_attach(attr, prog);
 
-	bpf_prog_put(prog);
+	/* On success the link owns the program reference acquired above. */
+	if (ret)
+		bpf_prog_put(prog);
 	return ret;
 }
 
