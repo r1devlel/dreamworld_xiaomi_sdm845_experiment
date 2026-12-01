@@ -616,6 +616,7 @@ emit_bswap_uxt:
 
 	/* JUMP off */
 	case BPF_JMP | BPF_JA:
+	case BPF_JMP32 | BPF_JA:
 		jmp_offset = bpf2a64_offset(i + off, i, ctx);
 		check_imm26(jmp_offset);
 		emit(A64_B(jmp_offset), ctx);
@@ -632,6 +633,19 @@ emit_bswap_uxt:
 	case BPF_JMP | BPF_JSGE | BPF_X:
 	case BPF_JMP | BPF_JSLE | BPF_X:
 		emit(A64_CMP(1, dst, src), ctx);
+		goto emit_cond_jmp;
+	case BPF_JMP32 | BPF_JEQ | BPF_X:
+	case BPF_JMP32 | BPF_JGT | BPF_X:
+	case BPF_JMP32 | BPF_JLT | BPF_X:
+	case BPF_JMP32 | BPF_JGE | BPF_X:
+	case BPF_JMP32 | BPF_JLE | BPF_X:
+	case BPF_JMP32 | BPF_JNE | BPF_X:
+	case BPF_JMP32 | BPF_JSGT | BPF_X:
+	case BPF_JMP32 | BPF_JSLT | BPF_X:
+	case BPF_JMP32 | BPF_JSGE | BPF_X:
+	case BPF_JMP32 | BPF_JSLE | BPF_X:
+		emit(A64_CMP(0, dst, src), ctx);
+		goto emit_cond_jmp;
 emit_cond_jmp:
 		jmp_offset = bpf2a64_offset(i + off, i, ctx);
 		check_imm19(jmp_offset);
@@ -675,6 +689,9 @@ emit_cond_jmp:
 	case BPF_JMP | BPF_JSET | BPF_X:
 		emit(A64_TST(1, dst, src), ctx);
 		goto emit_cond_jmp;
+	case BPF_JMP32 | BPF_JSET | BPF_X:
+		emit(A64_TST(0, dst, src), ctx);
+		goto emit_cond_jmp;
 	/* IF (dst COND imm) JUMP off */
 	case BPF_JMP | BPF_JEQ | BPF_K:
 	case BPF_JMP | BPF_JGT | BPF_K:
@@ -689,9 +706,26 @@ emit_cond_jmp:
 		emit_a64_mov_i(1, tmp, imm, ctx);
 		emit(A64_CMP(1, dst, tmp), ctx);
 		goto emit_cond_jmp;
+	case BPF_JMP32 | BPF_JEQ | BPF_K:
+	case BPF_JMP32 | BPF_JGT | BPF_K:
+	case BPF_JMP32 | BPF_JLT | BPF_K:
+	case BPF_JMP32 | BPF_JGE | BPF_K:
+	case BPF_JMP32 | BPF_JLE | BPF_K:
+	case BPF_JMP32 | BPF_JNE | BPF_K:
+	case BPF_JMP32 | BPF_JSGT | BPF_K:
+	case BPF_JMP32 | BPF_JSLT | BPF_K:
+	case BPF_JMP32 | BPF_JSGE | BPF_K:
+	case BPF_JMP32 | BPF_JSLE | BPF_K:
+		emit_a64_mov_i(0, tmp, imm, ctx);
+		emit(A64_CMP(0, dst, tmp), ctx);
+		goto emit_cond_jmp;
 	case BPF_JMP | BPF_JSET | BPF_K:
 		emit_a64_mov_i(1, tmp, imm, ctx);
 		emit(A64_TST(1, dst, tmp), ctx);
+		goto emit_cond_jmp;
+	case BPF_JMP32 | BPF_JSET | BPF_K:
+		emit_a64_mov_i(0, tmp, imm, ctx);
+		emit(A64_TST(0, dst, tmp), ctx);
 		goto emit_cond_jmp;
 	/* function call */
 	case BPF_JMP | BPF_CALL:
@@ -855,7 +889,21 @@ emit_cond_jmp:
 			emit(A64_ADD(1, tmp, tmp, dst), ctx);
 			reg = tmp;
 		}
-		if (cpus_have_cap(ARM64_HAS_LSE_ATOMICS)) {
+		if (insn->imm & BPF_FETCH) {
+			/*
+			 * atomic_fetch_add(): the old value is returned in
+			 * src.  Use LL/SC so we can preserve it; the LSE
+			 * STADD instruction has no return value.
+			 */
+			emit(A64_LDXR(isdw, tmp2, reg), ctx);
+			emit(A64_MOV(isdw, bpf2a64[BPF_REG_AX], tmp2), ctx);
+			emit(A64_ADD(isdw, tmp2, tmp2, src), ctx);
+			emit(A64_STXR(isdw, tmp2, reg, tmp3), ctx);
+			jmp_offset = -4;
+			check_imm19(jmp_offset);
+			emit(A64_CBNZ(0, tmp3, jmp_offset), ctx);
+			emit(A64_MOV(isdw, src, bpf2a64[BPF_REG_AX]), ctx);
+		} else if (cpus_have_cap(ARM64_HAS_LSE_ATOMICS)) {
 			emit(A64_STADD(isdw, reg, src), ctx);
 		} else {
 			emit(A64_LDXR(isdw, tmp2, reg), ctx);

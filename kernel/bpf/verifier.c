@@ -3262,10 +3262,11 @@ static int check_mem_access(struct bpf_verifier_env *env, int insn_idx, u32 regn
 
 static int check_xadd(struct bpf_verifier_env *env, int insn_idx, struct bpf_insn *insn)
 {
+	struct bpf_reg_state *regs = cur_regs(env);
 	int err;
 
 	if ((BPF_SIZE(insn->code) != BPF_W && BPF_SIZE(insn->code) != BPF_DW) ||
-	    insn->imm != 0) {
+	    (insn->imm != 0 && insn->imm != (BPF_ADD | BPF_FETCH))) {
 		verbose(env, "BPF_XADD uses reserved fields\n");
 		return -EINVAL;
 	}
@@ -3302,8 +3303,18 @@ static int check_xadd(struct bpf_verifier_env *env, int insn_idx, struct bpf_ins
 		return err;
 
 	/* check whether atomic_add can write into the same memory */
-	return check_mem_access(env, insn_idx, insn->dst_reg, insn->off,
+	err = check_mem_access(env, insn_idx, insn->dst_reg, insn->off,
 				BPF_SIZE(insn->code), BPF_WRITE, -1, true);
+	if (err)
+		return err;
+
+	if (insn->imm & BPF_FETCH) {
+		mark_reg_unknown(env, regs, insn->src_reg);
+		if (BPF_SIZE(insn->code) == BPF_W)
+			coerce_reg_to_size(&regs[insn->src_reg], 4);
+	}
+
+	return 0;
 }
 
 /* when register 'regno' is passed into function that will read 'access_size'
@@ -8625,7 +8636,9 @@ static int replace_map_fd_with_map_ptr(struct bpf_verifier_env *env)
 
 		if (BPF_CLASS(insn->code) == BPF_STX &&
 		    ((BPF_MODE(insn->code) != BPF_MEM &&
-		      BPF_MODE(insn->code) != BPF_XADD) || insn->imm != 0)) {
+		      BPF_MODE(insn->code) != BPF_XADD) ||
+		     (BPF_MODE(insn->code) == BPF_XADD && insn->imm != 0 &&
+		      insn->imm != (BPF_ADD | BPF_FETCH)))) {
 			verbose(env, "BPF_STX uses reserved fields\n");
 			return -EINVAL;
 		}
