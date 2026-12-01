@@ -569,8 +569,12 @@ static void bpf_free_inode(struct inode *inode)
 {
 	enum bpf_type type;
 
-	truncate_inode_pages_final(&inode->i_data);
-	clear_inode(inode);
+	/*
+	 * evict_inode() has already truncated the inode pages and called
+	 * clear_inode() before destroy_inode() invokes this callback.
+	 * Calling clear_inode() again hits BUG_ON(inode->i_state & I_CLEAR)
+	 * and panics when a pinned map/program/link is unpinned.
+	 */
 
 	if (!bpf_inode_type(inode, &type))
 		bpf_any_put(inode->i_private, type);
