@@ -462,6 +462,13 @@ static void bbr3_cwnd_event(struct sock *sk, enum tcp_ca_event event)
 	struct tcp_sock *tp = tcp_sk(sk);
 	struct bbr3 *bbr = bbr3_get_priv(sk);
 
+	/* tcp_init_congestion_control() runs when the connection starts
+	 * transferring; callbacks can still fire on sockets that have not
+	 * reached that point (for example while a SYN is being retransmitted).
+	 */
+	if (!bbr || !bbr->initialized)
+		return;
+
 	if (event == CA_EVENT_TX_START) {
 		if (!tp->app_limited)
 			return;
@@ -2112,6 +2119,9 @@ static void bbr_note_loss(struct sock *sk)
 	struct tcp_sock *tp = tcp_sk(sk);
 	struct bbr3 *bbr = bbr3_get_priv(sk);
 
+	if (!bbr || !bbr->initialized)
+		return;
+
 	/* Capture "current" data over the full round trip of loss, to
 	 * have a better chance of observing the full capacity of the path.
 	 */
@@ -2129,6 +2139,9 @@ static void bbr3_skb_marked_lost(struct sock *sk,
 	struct bbr3 *bbr = bbr3_get_priv(sk);
 	struct tcp_skb_cb *scb = TCP_SKB_CB(skb);
 	struct rate_sample rs = {};
+
+	if (!bbr || !bbr->initialized)
+		return;
 
 	bbr_note_loss(sk);
 
@@ -2154,6 +2167,9 @@ static void bbr_run_loss_probe_recovery(struct sock *sk)
 	struct tcp_sock *tp = tcp_sk(sk);
 	struct bbr3 *bbr = bbr3_get_priv(sk);
 	struct rate_sample rs = {0};
+
+	if (!bbr || !bbr->initialized)
+		return;
 
 	bbr_note_loss(sk);
 
