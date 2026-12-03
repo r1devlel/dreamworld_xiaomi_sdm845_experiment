@@ -66,6 +66,7 @@
 #include <net/netlink.h>
 #include <linux/version.h>
 #include <linux/pkt_sched.h>
+#include <net/pkt_sched.h>
 #include <net/pkt_cls.h>
 #include <linux/if_vlan.h>
 #include <net/tcp.h>
