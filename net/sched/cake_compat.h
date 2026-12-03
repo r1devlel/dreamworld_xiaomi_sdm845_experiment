@@ -90,16 +90,9 @@ static inline unsigned int __tcp_hdrlen(const struct tcphdr *th)
 #define nla_put_u64_64bit(skb, attrtype, value, padattr) nla_put_u64(skb, attrtype, value)
 #endif
 
-#if KERNEL_VERSION(4, 12, 0) > LINUX_VERSION_CODE
-static void *kvzalloc(size_t sz, gfp_t flags)
-{
-	void *ptr = kzalloc(sz, flags);
-
-	if (!ptr)
-		ptr = vzalloc(sz);
-	return ptr;
-}
-#endif
+/* This tree already carries kvzalloc() in include/linux/mm.h (CAF
+ * backport), even though it is a 4.9 kernel.  Do not redefine it.
+ */
 
 /* save the best till last
  * qdisc_tree_reduce_backlog appears in kernel from:
