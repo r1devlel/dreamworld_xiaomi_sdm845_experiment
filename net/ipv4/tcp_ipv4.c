@@ -85,7 +85,11 @@
 #include <linux/scatterlist.h>
 
 int sysctl_tcp_tw_reuse __read_mostly;
-int sysctl_tcp_low_latency __read_mostly;
+/* Disable the legacy TCP prequeue by default.  It was removed upstream in
+ * 4.13 and this 4.9 tree has shown a rare corrupted prequeue list in
+ * tcp_v4_destroy_sock().  The sysctl can still be cleared at runtime.
+ */
+int sysctl_tcp_low_latency __read_mostly = 1;
 
 #ifdef CONFIG_TCP_MD5SIG
 static int tcp_v4_md5_hash_hdr(char *md5_hash, const struct tcp_md5sig_key *key,
