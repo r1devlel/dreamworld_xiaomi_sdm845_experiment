@@ -1222,6 +1222,15 @@ int subsystem_restart_dev(struct subsys_device *dev)
 	name = dev->desc->name;
 
 	/*
+	 * Modem firmware can assert on its own (for example, on a bad LTE
+	 * carrier-aggregation configuration).  Restart the modem instead of
+	 * panicking the whole SoC.  This mirrors the dipper LineageOS SSR
+	 * workaround, while still allowing userspace to observe the SSR.
+	 */
+	if (!strcmp(name, "modem"))
+		dev->restart_level = RESET_SUBSYS_COUPLED;
+
+	/*
 	 * If a system reboot/shutdown is underway, ignore subsystem errors.
 	 * However, print a message so that we know that a subsystem behaved
 	 * unexpectedly here.
