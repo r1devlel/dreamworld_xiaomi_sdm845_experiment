@@ -1898,6 +1898,13 @@ struct super_operations {
 #define S_DAX		0	/* Make all the DAX code disappear */
 #endif
 #define S_ENCRYPTED	16384	/* Encrypted file (using fs/crypto/) */
+#ifdef CONFIG_FS_VERITY
+#define S_VERITY	65536	/* Verity file (using fs/verity/) */
+#define IS_VERITY(inode)	((inode)->i_flags & S_VERITY)
+#else
+#define S_VERITY	0
+#define IS_VERITY(inode)	(0)
+#endif
 
 /*
  * Note that nosuid etc flags are inode-specific: setting some file-system
