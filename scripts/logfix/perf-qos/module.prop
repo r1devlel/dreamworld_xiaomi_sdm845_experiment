@@ -1,0 +1,5 @@
+id=perf_qos
+name=Perf HAL QoS sepolicy
+version=v1
+author=r1devlel
+description=Allow system domains to find QTI perf HAL (IPerf/perf2) so SurfaceFlinger/HWUI can set thread QoS.
