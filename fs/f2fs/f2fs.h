@@ -643,6 +643,7 @@ enum {
 #define file_got_pino(inode)	clear_file(inode, FADVISE_LOST_PINO_BIT)
 #define file_is_encrypt(inode)	is_file(inode, FADVISE_ENCRYPT_BIT)
 #define file_set_encrypt(inode)	set_file(inode, FADVISE_ENCRYPT_BIT)
+#define file_set_verity(inode)	set_file(inode, FADVISE_VERITY_BIT)
 #define file_clear_encrypt(inode) clear_file(inode, FADVISE_ENCRYPT_BIT)
 #define file_enc_name(inode)	is_file(inode, FADVISE_ENC_NAME_BIT)
 #define file_set_enc_name(inode) set_file(inode, FADVISE_ENC_NAME_BIT)
@@ -3760,3 +3761,12 @@ static inline bool is_journalled_quota(struct f2fs_sb_info *sbi)
 #endif /* _LINUX_F2FS_H */
 
 extern const struct fsverity_operations f2fs_verityops;
+
+static inline bool f2fs_verity_in_progress(struct inode *inode)
+{
+	return false;
+}
+
+int f2fs_mpage_readpages(struct address_space *mapping,
+			 struct list_head *pages, struct page *page,
+			 unsigned nr_pages, bool is_readahead);

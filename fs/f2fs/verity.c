@@ -29,6 +29,25 @@
 #include "f2fs.h"
 #include "xattr.h"
 
+
+static void f2fs_verity_memcpy_from_page(void *buf, struct page *page,
+					unsigned int offset, size_t len)
+{
+	char *src = kmap(page) + offset;
+
+	memcpy(buf, src, len);
+	kunmap(page);
+}
+
+static void f2fs_verity_memcpy_to_page(struct page *page, unsigned int offset,
+					const void *buf, size_t len)
+{
+	char *dst = kmap(page) + offset;
+
+	memcpy(dst, buf, len);
+	kunmap(page);
+}
+
 static inline loff_t f2fs_verity_metadata_pos(const struct inode *inode)
 {
 	return round_up(inode->i_size, 65536);
@@ -51,7 +70,7 @@ static int pagecache_read(struct inode *inode, void *buf, size_t count,
 		if (IS_ERR(page))
 			return PTR_ERR(page);
 
-		memcpy_from_page(buf, page, offset_in_page(pos), n);
+		f2fs_verity_memcpy_from_page(buf, page, offset_in_page(pos), n);
 
 		put_page(page);
 
@@ -84,7 +103,7 @@ static int pagecache_write(struct inode *inode, const void *buf, size_t count,
 		if (res)
 			return res;
 
-		memcpy_to_page(page, offset_in_page(pos), buf, n);
+		f2fs_verity_memcpy_to_page(page, offset_in_page(pos), buf, n);
 
 		res = pagecache_write_end(NULL, inode->i_mapping, pos, n, n,
 					  page, fsdata);
