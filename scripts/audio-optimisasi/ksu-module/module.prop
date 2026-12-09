@@ -1,0 +1,5 @@
+id=audio_optimisasi
+name=Audio Optimisasi - Speaker Unclip
+version=v1
+author=r1devlel
+description=Softens the Dolby DAX limiter on the single speaker (peak 240->252, profile 0 Dynamic) without touching volume curves.
