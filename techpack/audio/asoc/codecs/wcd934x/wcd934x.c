@@ -28,6 +28,12 @@
 #include <linux/gpio.h>
 #include <linux/regmap.h>
 #include <linux/spi/spi.h>
+
+/* audio-optimisasi experiment: force the WCD9340 headphone amplifier into
+ * class-AB HiFi.  Class-AB is linear (lower noise/distortion) but draws more
+ * current and runs hotter than the default class-H LoHiFi mode.
+ */
+#define TAVIL_FORCE_CLASS_AB_HIFI
 #include <linux/regulator/consumer.h>
 #include <linux/mfd/wcd9xxx/wcd9xxx_registers.h>
 #include <soc/swr-wcd.h>
@@ -6138,6 +6144,11 @@ static int tavil_rx_hph_mode_put(struct snd_kcontrol *kcontrol,
 
 	mode_val = ucontrol->value.enumerated.item[0];
 
+#ifdef TAVIL_FORCE_CLASS_AB_HIFI
+	/* Ignore userspace/HAL attempts to fall back to class-H or ULP. */
+	mode_val = CLS_AB_HIFI;
+#endif
+
 	dev_dbg(codec->dev, "%s: mode: %d\n", __func__, mode_val);
 
 	if (mode_val == 0) {
@@ -10183,8 +10194,14 @@ static int tavil_soc_codec_probe(struct snd_soc_codec *codec)
 	}
 	/* Class-H Init */
 	wcd_clsh_init(&tavil->clsh_d);
+#ifdef TAVIL_FORCE_CLASS_AB_HIFI
+	/* audio-optimisasi: stay in class-AB HiFi from probe onwards. */
+	tavil->hph_mode = CLS_AB_HIFI;
+	dev_info(codec->dev, "audio-optimisasi: HPH forced to CLS_AB_HIFI\n");
+#else
 	/* Default HPH Mode to Class-H Low HiFi */
 	tavil->hph_mode = CLS_H_LOHIFI;
+#endif
 
 	tavil->fw_data = devm_kzalloc(codec->dev, sizeof(*(tavil->fw_data)),
 				      GFP_KERNEL);
