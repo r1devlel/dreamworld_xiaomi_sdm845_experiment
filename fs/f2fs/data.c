@@ -139,6 +139,10 @@ static void __read_end_io(struct bio *bio)
 			ClearPageUptodate(page);
 			/* will re-read again later */
 			ClearPageError(page);
+		} else if (fsverity_verify_page(page)) {
+			/* verity check failed: let the page be retried */
+			ClearPageUptodate(page);
+			ClearPageError(page);
 		} else {
 			SetPageUptodate(page);
 		}

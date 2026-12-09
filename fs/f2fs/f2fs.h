@@ -9,6 +9,7 @@
 #define _LINUX_F2FS_H
 
 #include <linux/uio.h>
+#include <linux/fsverity.h>
 #include <linux/types.h>
 #include <linux/page-flags.h>
 #include <linux/buffer_head.h>
@@ -3757,3 +3758,5 @@ static inline bool is_journalled_quota(struct f2fs_sb_info *sbi)
 #define EFSCORRUPTED	EUCLEAN		/* Filesystem is corrupted */
 
 #endif /* _LINUX_F2FS_H */
+
+extern const struct fsverity_operations f2fs_verityops;

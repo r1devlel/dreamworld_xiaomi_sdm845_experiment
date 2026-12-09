@@ -3418,6 +3418,7 @@ try_onemore:
 		goto free_node_inode;
 	}
 
+	sb->s_vop = &f2fs_verityops;
 	sb->s_root = d_make_root(root); /* allocate root dentry */
 	if (!sb->s_root) {
 		err = -ENOMEM;
